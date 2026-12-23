@@ -1,0 +1,26 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Built C binaries and shared libraries (compiled locally on target)
+c_kernels/build/
+c_kernels/*.so
+c_kernels/*.o
+c_kernels/orbit_bench
+c_kernels/ccsds_tool
+c_kernels/shm_telem
+c_kernels/test_kernels
+
+# Runtime recordings, sockets, and local progress state
+.spacelab-progress.json
+*.jsonl.gz
+*.sock
+*.fifo
+.DS_Store
+Thumbs.db

@@ -1,0 +1,99 @@
+#!/bin/sh
+# sgl-space-lab launcher
+# Automatically bridges Space Grade Linux (host) into /opt/alpine via sgl-alpine
+# when running as user `yoga` on the Lenovo Yoga Slim 7x (83QR), while also
+# working natively inside Alpine `box`, standard Linux, or WSL2.
+
+set -eu
+
+# Resolve absolute path of repository root (POSIX-safe, no readlink -f needed).
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+export SPACELAB_HOME="$SCRIPT_DIR"
+export PYTHONPATH="$SCRIPT_DIR${PYTHONPATH:+:$PYTHONPATH}"
+
+in_alpine_sandbox() {
+    [ -f /etc/alpine-release ]
+}
+
+has_sgl_alpine() {
+    command -v sgl-alpine >/dev/null 2>&1 && [ -d /opt/alpine ]
+}
+
+run_python() {
+    if ! in_alpine_sandbox && has_sgl_alpine; then
+        exec sgl-alpine /usr/bin/env \
+            SPACELAB_HOME="$SCRIPT_DIR" \
+            PYTHONPATH="$SCRIPT_DIR${PYTHONPATH:+:$PYTHONPATH}" \
+            python3 "$@"
+    fi
+    if command -v python3 >/dev/null 2>&1; then
+        exec python3 "$@"
+    fi
+    echo "error: python3 not found (and sgl-alpine is unavailable)." >&2
+    echo "On Space Grade Linux, ensure /usr/local/bin/sgl-alpine and /opt/alpine exist." >&2
+    exit 127
+}
+
+# Host-side multi-window mission helper:
+# On real SGL, xfce4-terminal lives on the host rootfs while Python/GTK3 lives
+# in /opt/alpine. Handling `mission` here lets us spawn native xfce4-terminal
+# panes alongside GTK3+Cairo simulators so sgl-quadrants tiles them cleanly!
+if [ "${1:-}" = "mission" ] && [ "${2:-}" != "--help" ] && [ "${2:-}" != "-h" ] && [ "${2:-}" != "list" ] && ! in_alpine_sandbox && has_sgl_alpine; then
+    PRESET="${2:-orbital}"
+    shift
+    [ $# -gt 0 ] && shift
+
+    # Start the shared telemetry broker in background (auto-exits if already running)
+    sgl-alpine /usr/bin/env SPACELAB_HOME="$SCRIPT_DIR" PYTHONPATH="$SCRIPT_DIR" \
+        python3 -m spacelab bus --quiet >/dev/null 2>&1 &
+    sleep 0.35
+
+    SIM_CMD="orbit"
+    SIM_TITLE="Orbital Mechanics"
+    case "$PRESET" in
+        orbital)  SIM_CMD="orbit";    SIM_TITLE="Orbital Mechanics" ;;
+        lander)   SIM_CMD="lander";   SIM_TITLE="Powered Descent Lander" ;;
+        nbody)    SIM_CMD="nbody";    SIM_TITLE="N-Body Gravity" ;;
+        attitude) SIM_CMD="attitude"; SIM_TITLE="Spacecraft ADCS" ;;
+        rocket)   SIM_CMD="rocket";   SIM_TITLE="Multi-Stage Ascent" ;;
+        vectors)  SIM_CMD="vectors";  SIM_TITLE="Vectors & Thrust" ;;
+        *)
+            # Unknown preset: let Python CLI print friendly help/error
+            run_python -m spacelab mission "$PRESET" "$@"
+            ;;
+    esac
+
+    echo "Launching Mission Control workspace: $PRESET ($SIM_TITLE)"
+    echo "Tip: sgl-quadrants will auto-tile these 3 windows on your current workspace."
+
+    # Pane 1 (left half): GTK3 + Cairo interactive simulator
+    sgl-alpine /usr/bin/env SPACELAB_HOME="$SCRIPT_DIR" PYTHONPATH="$SCRIPT_DIR" \
+        python3 -m spacelab "$SIM_CMD" --bus "$@" >/dev/null 2>&1 &
+    sleep 0.45
+
+    if command -v xfce4-terminal >/dev/null 2>&1; then
+        # Pane 2 (top-right): Live Telemetry + Telecommand Terminal Dashboard
+        xfce4-terminal --title="Mission Control: Telemetry & Commands" \
+            -e "$SCRIPT_DIR/space-lab dash" >/dev/null 2>&1 &
+        sleep 0.35
+        # Pane 3 (bottom-right): Yoga 83QR Spacecraft Computer Health Monitor
+        xfce4-terminal --title="Yoga 83QR: Flight Computer Health" \
+            -e "$SCRIPT_DIR/space-lab health" >/dev/null 2>&1 &
+    else
+        # Fallback to Cosmic Blue GTK3 companion panes
+        sgl-alpine /usr/bin/env SPACELAB_HOME="$SCRIPT_DIR" PYTHONPATH="$SCRIPT_DIR" \
+            python3 -m spacelab dash --gui >/dev/null 2>&1 &
+        sleep 0.35
+        sgl-alpine /usr/bin/env SPACELAB_HOME="$SCRIPT_DIR" PYTHONPATH="$SCRIPT_DIR" \
+            python3 -m spacelab health --gui >/dev/null 2>&1 &
+    fi
+    exit 0
+fi
+
+# Special shortcut: `./space-lab doctor`
+if [ "${1:-}" = "doctor" ]; then
+    shift
+    run_python "$SCRIPT_DIR/scripts/doctor.py" "$@"
+fi
+
+run_python -m spacelab "$@"

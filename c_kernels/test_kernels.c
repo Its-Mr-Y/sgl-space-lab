@@ -77,7 +77,7 @@ static void test_ccsds_framing_and_crc(void) {
     const uint8_t *pout = NULL;
     int rc = sl_ccsds_unpack(buf, n, &apid, &seq, &pout, &plen);
     assert(rc == 1);
-    assert(apid == 0x123U && seq == 42U && plen == strlen((const char *)payload));
+    assert(apid == 0x123U && seq == 42U && (size_t)plen == strlen((const char *)payload));
     assert(memcmp(pout, payload, plen) == 0);
 
     /* Flip a single bit in payload -> CRC must detect corruption! */

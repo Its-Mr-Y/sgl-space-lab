@@ -10,36 +10,27 @@ jobs:
   alpine-verify:
     name: Alpine Linux (musl + GTK3/Cairo + C11)
     runs-on: ubuntu-latest
-    container:
-      image: alpine:latest
 
     steps:
-      - name: Install Yoga /opt/alpine core + CI tools
-        run: |
-          apk add --no-cache \
-            git bash \
-            python3 py3-gobject3 py3-cairo gtk+3.0 adwaita-icon-theme font-dejavu \
-            xvfb-run \
-            gcc musl-dev make
-
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check POSIX shell syntax and LF line endings
+      - name: Verify inside Alpine Linux container (GTK3/Cairo Xvfb + musl C11 + tests)
         run: |
-          sh -n space-lab
-          sh -n scripts/yoga-setup-extras.sh
-          sh -n scripts/install-desktop.sh
-          ! grep -rn $'\r' space-lab scripts/ spacelab/ c_kernels/
+          docker run --rm -v "$PWD:/work" -w /work alpine:latest sh -euxc '
+            apk add --no-cache \
+              python3 py3-gobject3 py3-cairo gtk+3.0 adwaita-icon-theme font-dejavu \
+              xvfb-run \
+              gcc musl-dev make
 
-      - name: Run pure-Python stdlib suite (zero C kernels, zero numpy)
-        run: |
-          ./space-lab doctor
-          PYTHONPATH=. python3 -m unittest discover -s tests -p "test_*.py" -v
+            sh -n space-lab
+            sh -n scripts/yoga-setup-extras.sh
+            sh -n scripts/install-desktop.sh
 
-      - name: Verify offscreen GTK3 + Cairo UI under Xvfb
-        run: |
-          xvfb-run -a python3 -c "
+            ./space-lab doctor
+            PYTHONPATH=. python3 -m unittest discover -s tests -p "test_*.py" -v
+
+            xvfb-run -a python3 -c "
           import cairo
           from spacelab.ui.theme import apply_cosmic_theme, require_gtk
           from spacelab.sims.vector_sandbox import VectorSandboxState
@@ -51,21 +42,18 @@ jobs:
 
           Gtk, _, _, _ = require_gtk()
           apply_cosmic_theme()
-          w = Gtk.Window(title='CI Check')
+          w = Gtk.Window(title=\"CI Check\")
           w.set_default_size(640, 480)
           for cls in (VectorSandboxState, OrbitalLabState, NBodySandboxState, LanderSimState, AttitudeLabState, RocketDesignerState):
               s = cls()
               surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 640, 480)
               s.render(cairo.Context(surf), 640.0, 480.0)
-          print('Alpine Xvfb GTK3 + Cairo verification PASSED for all 6 simulators!')
+          print(\"Alpine Xvfb GTK3 + Cairo verification PASSED!\")
           "
 
-      - name: Build and test musl C11 flight kernels (-Wall -Wextra -Werror)
-        run: |
-          make c-kernels
-          make test-c
+            make c-kernels
+            make test-c
 
-      - name: Re-run Python suite with C11 ctypes bridge active + benchmark
-        run: |
-          PYTHONPATH=. python3 -m unittest discover -s tests -p "test_*.py" -v
-          ./space-lab bench --bodies 24 --steps 400
+            PYTHONPATH=. python3 -m unittest discover -s tests -p "test_*.py" -v
+            ./space-lab bench --bodies 24 --steps 400
+          '

@@ -260,6 +260,8 @@ class OrbitalLabState:
         draw_planet(ctx, cx, cy, planet_r_px, self.body.color_rgb, atmosphere=self.body.has_atmosphere, label=self.body.name)
 
         if self.race_mode:
+            ctx.select_font_face("DejaVu Sans Mono", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+            ctx.set_font_size(10.0)
             race_colors = {"euler": COLORS["coral"], "verlet": COLORS["mint"], "rk4": COLORS["accent_hi"]}
             for method, ship in self.race_ships.items():
                 col = race_colors[method]

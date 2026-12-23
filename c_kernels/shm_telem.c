@@ -6,6 +6,7 @@
  * (`fork()` producer sensor task -> consumer guidance task) without mutexes
  * or dynamic allocations!
  */
+#define _DEFAULT_SOURCE
 #define _POSIX_C_SOURCE 200809L
 
 #include <stdatomic.h>
